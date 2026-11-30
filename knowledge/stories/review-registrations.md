@@ -1,7 +1,7 @@
 ---
 type: user-story
 title: Review registrations (admin)
-description: The admin opens a registrations page listing every registration with its verification and approval state, and can approve (verified emails only) or reject each one; approving emails the guest their login link. The table also shows each guest's wedding and whale-watch RSVP counts (em dash while unset) and an expected-headcount total per event over approved rows, where an unset count counts for zero. Admins are alerted to each new registration by email with approve/reject deep links into this page.
+description: The admin opens a registrations page listing every registration with its verification and approval state, and can approve (verified or not — the login link doubles as confirmation) or reject each one; approving emails the guest their login link. The table also shows each guest's wedding and whale-watch RSVP counts (em dash while unset) and an expected-headcount total per event over approved rows, where an unset count counts for zero. Admins are alerted to each new registration by email with approve/reject deep links into this page.
 generated: { by: pi/Qwen3.8-27B-TEE, at: 2026-11-01T16:33:44Z }
 ---
 
@@ -32,8 +32,8 @@ approve or reject each one,
    **expected headcount per event**: the sum of wedding counts and the sum
    of whale-watch counts over *approved* rows, each with an unset (null)
    count counted as 0.
-3. On a `pending` row the admin chooses **approve** (available only for
-   verified emails — the function enforces the same rule) or **reject**
+3. On a `pending` row the admin chooses **approve** (available whether or
+   not the email is confirmed) or **reject**
    (always available), each gated by `registrations:approve` /
    `registrations:reject`.
 4. The `registration-decision` edge function applies the decision
@@ -43,8 +43,8 @@ approve or reject each one,
    status flips.
 5. A deep link (from the notification email) does not apply anything by
    itself: the page shows a confirm banner for the linked row and the
-   admin confirms there — same permission, transition, and
-   verify-then-approve enforcement as the table buttons. An unknown or
+   admin confirms there — same permission and transition enforcement as
+   the table buttons. An unknown or
    already-decided link gets a friendly notice instead of a banner.
 
 ## Acceptance criteria
@@ -59,12 +59,13 @@ approve or reject each one,
       headcount totals per event that sum the counts over **approved**
       rows only, counting an unset (null) count as 0: rejecting a guest
       keeps their numbers in the row but drops them from both totals.
-- [ ] Approve on a verified pending registration sets it to `approved`,
-      grants the guest role, **and emails the guest their login link** (a
-      GoTrue magiclink).
-- [ ] Approve on an **unverified** registration is refused
-      (`email_not_confirmed`) and the UI shows why; the admin can reject
-      such rows.
+- [ ] Approve on a pending registration — verified **or not** — sets it
+      to `approved`, grants the guest role, **and emails the guest their
+      login link** (a GoTrue magiclink).
+- [ ] Approve on an **unconfirmed** registration succeeds: the guest's
+      email is confirmed when they click the login link (GoTrue confirms
+      unconfirmed users on magiclink redeem) and the verified indicator
+      fills in via the mirror trigger.
 - [ ] Reject sets it to `rejected`, revokes the guest role if present,
       and ends link eligibility (a previously emailed link may still be
       exchangeable briefly — RLS gives the rejected user nothing; see
@@ -91,9 +92,14 @@ approve or reject each one,
 - **An admin is also a guest:** the bootstrap leaves the admin holding
   both roles, so admins see guest content plus the admin page. The admin
   logs in through the normal sign-in page — no special path.
-- **Verify-then-approve:** gate 1 (email confirmed) must pass before
-  gate 2 (approval). The UI surfaces the verified state; the
-  `registration-decision` function enforces it.
+- **The two gates work in either order:** email confirmation and admin
+  approval are both required for access, but they no longer have a fixed
+  order — an admin may approve an unconfirmed email. For such a guest the
+  login link doubles as the confirmation: GoTrue confirms the email on
+  magiclink redeem, and the mirror trigger then fills
+  `users.email_confirmed_at` (the table's verified indicator fills in
+  when the guest clicks). A guest who never clicks a link never gets a
+  session, so approving early grants no access by itself.
 - **Approving is a notification:** the guest's only post-approval signal
   is the login-link email. If that email fails to send, the decision
   still stands (`email_sent: false`) and the guest (or a future "resend"

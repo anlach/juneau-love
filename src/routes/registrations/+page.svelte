@@ -104,9 +104,7 @@
 			notice = {
 				tone: 'err',
 				text:
-					code === 'email_not_confirmed'
-					? 'Their email isn’t confirmed yet, so it can’t be approved. You can reject it.'
-					: code === 'invalid_transition'
+					code === 'invalid_transition'
 						? 'That change isn’t allowed from the current state.'
 						: 'That didn’t go through. Please try again.'
 			};
@@ -154,7 +152,7 @@
 	<StateScreen status="error" message={auth.message} />
 {:else if isReadAdmin}
 	<h1 class="display" style="font-size: 2.6rem">Registrations</h1>
-	<p class="sub">Newest first. A guest can only be approved once their email is confirmed.</p>
+	<p class="sub">Newest first. Approving a guest whose email isn’t confirmed yet is fine — their login link confirms the address when they click it.</p>
 	{#if !loading}
 		<p class="headcount">
 			Expected headcount: {weddingTotal} wedding · {whaleTotal} whale
@@ -181,15 +179,12 @@
 				{:else}
 					<p><strong>Reject {requestedRow.display_name}</strong> ({requestedRow.email})? They won’t get access to the site.</p>
 				{/if}
-				{#if requested.decision === 'approve' && !requestedRow.email_confirmed_at}
-					<p class="sub">Their email isn’t confirmed yet — approving unlocks once they confirm it. You can reject in the meantime.</p>
-				{/if}
 				<div class="spread">
 					<button
 						class="btn {requested.decision === 'reject' ? 'danger' : ''}"
 						disabled={
 							acting === requestedRow.id ||
-							(requested.decision === 'approve' && (!canApprove || !requestedRow.email_confirmed_at)) ||
+							(requested.decision === 'approve' && !canApprove) ||
 							(requested.decision === 'reject' && !canReject)
 						}
 						onclick={() => void decideFromBanner(requestedRow)}
@@ -236,7 +231,7 @@
 							{#if row.status === 'pending'}
 								<button
 									class="btn"
-									disabled={!canApprove || !row.email_confirmed_at || acting === row.id}
+									disabled={!canApprove || acting === row.id}
 									onclick={() => decide(row, 'approve')}
 								>
 									Approve
@@ -257,10 +252,10 @@
 									Reject
 								</button>
 							{:else}
-								<!-- rejected: only re-approve (needs a verified email) -->
+								<!-- rejected: only re-approve -->
 								<button
 									class="btn"
-									disabled={!canApprove || !row.email_confirmed_at || acting === row.id}
+									disabled={!canApprove || acting === row.id}
 									onclick={() => decide(row, 'approve')}
 								>
 									Approve

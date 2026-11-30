@@ -8,13 +8,16 @@
 #
 # The journey (knowledge/stories):
 #   1. Register         auth.user with display_name  -> trigger -> users row
-#   2. Confirm email    auth update -> mirror trigger -> users.email_confirmed_at
-#   3. Admin approves   registration-decision function (admin JWT)
-#   4. Send login link  send-login-link function (public)
-#   5. Click login link session arrives in URL fragment; link is single-use
-#   6. Guest content    self-read, guest_names, assets; refresh token works
-#   7. Admin rejects    role revoked, zero content, self-read survives
-#   8. Guard negatives  self / service_role write rules; trigger fn revokes
+#   2. Admin approves   registration-decision function (admin JWT) — while
+#                      the email is still unconfirmed (approved-before-
+#                      confirmed is allowed)
+#   3. Send login link  send-login-link function (public)
+#   4. Click login link session arrives in URL fragment; GoTrue confirms
+#                      the unconfirmed email on redeem -> mirror trigger ->
+#                      users.email_confirmed_at; link is single-use
+#   5. Guest content    self-read, guest_names, assets; refresh token works
+#   6. Admin rejects    role revoked, zero content, self-read survives
+#   7. Guard negatives  self / service_role write rules; trigger fn revokes
 #
 # Notes
 #   - The client registers through GoTrue's magic-link endpoint (POST
@@ -23,14 +26,15 @@
 #     hosted confirmation flow depends on cannot be exercised through it.
 #     The register step (3) therefore simulates the hosted signup with a
 #     raw auth.user insert (unconfirmed, with raw_user_meta_data +
-#     identity row) so step 4's confirmation mirror is the real path.
+#     identity row) so the click in step 4 confirms the unconfirmed email
+#     through GoTrue and the mirror trigger is the real path.
 #     (Without the identity row, GoTrue admin calls like generate_link
 #     500 with a duplicate-key error.)
-#   - Steps 5, 6 and 8 call the REAL edge functions through Kong
+#   - Steps 4, 5 and 7 call the REAL edge functions through Kong
 #     (/functions/v1/...). Without a mail relay configured, email sending is
 #     skipped: send-login-link runs in dev mode (the link is printed to the
 #     function log and the call counts as sent); registration-decision
-#     reports email_sent: false. Step 7 still fetches a link straight from
+#     reports email_sent: false. Step 6 still fetches a link straight from
 #     GoTrue (the same admin call the functions make) because the click test
 #     needs the actual URL.
 #   - registration-decision keeps runtime JWT verification locally
@@ -266,29 +270,30 @@ check "notify: approved email -> not_pending" "false|not_pending" \
 R=$(fn notify-registration - '{"email":"not-an-email"}')
 check "notify: invalid email 400" "400" "$(fn_code "$R")"
 
-# --- 4. confirm email (mirror trigger) ----------------------------------------
-echo "== 4. confirm email: mirror trigger copies timestamp =="
-psql "update auth.users set email_confirmed_at = now() where id='$NEWBIE_ID' and email_confirmed_at is null" > /dev/null
-psql "update auth.identities set identity_data = jsonb_set(identity_data,'{email_verified}','true') where user_id='$NEWBIE_ID'" > /dev/null
-check "users.email_confirmed_at mirrored" "t" \
+# --- 4. admin approves (registration-decision function) -------------------------
+# The email is deliberately still unconfirmed here: approval no longer
+# waits on email confirmation — the login link confirms the address when
+# the guest clicks it (GoTrue confirms unconfirmed users on magiclink
+# redeem; the mirror trigger then fills users.email_confirmed_at).
+echo "== 4. admin approves (unconfirmed email): registration-decision function =="
+check "still unconfirmed before approval" "f" \
   "$(psql "select email_confirmed_at is not null from public.users where id='$NEWBIE_ID'")"
-
-# --- 5. admin approves (registration-decision function) -------------------------
-echo "== 5. admin approves: registration-decision function =="
 R=$(fn registration-decision "$ADMIN_JWT" "{\"target_user_id\":\"$NEWBIE_ID\",\"decision\":\"approve\"}")
-check "approve: 200" "200" "$(fn_code "$R")"
+check "approve (unconfirmed email): 200" "200" "$(fn_code "$R")"
 check "approve: returns updated row (approved)" "approved" "$(fn_json "$R" "d['user']['status']")"
 check "approve: email_sent=false locally (no mail relay)" "False" "$(fn_json "$R" "d['email_sent']")"
 check "status is approved" "approved" \
   "$(psql "select status from public.users where id='$NEWBIE_ID'")"
 check "guest role granted atomically by sync trigger" "1" \
   "$(psql "select count(*) from public.user_roles ur join public.roles r on r.id=ur.role_id where ur.user_id='$NEWBIE_ID' and r.name='guest'")"
+check "approving did not confirm the email" "f" \
+  "$(psql "select email_confirmed_at is not null from public.users where id='$NEWBIE_ID'")"
 check "approved guest sees gallery" "1" "$(count_json "$(rest GET "$NEWBIE_JWT" "assets")")"
 check "approved guest sees all approved names (incl. self)" "3" \
   "$(count_json "$(rest GET "$NEWBIE_JWT" "guest_names")")"
 
-# --- 6. send login link (send-login-link function) ---------------------------------
-echo "== 6. send login link: send-login-link function (public) =="
+# --- 5. send login link (send-login-link function) ---------------------------------
+echo "== 5. send login link: send-login-link function (public) =="
 R=$(fn send-login-link - '{"email":"newbie@local.dev"}')
 check "sign-in: approved user 200 sent=true" "true" "$(fn_json "$R" "str(d['sent']).lower()")"
 check "cooldown stamp written by the function" "t" \
@@ -304,7 +309,7 @@ R=$(fn send-login-link - '{"email":"pending@local.dev"}')
 check "sign-in: pending email -> sent=false, not_approved" "false|not_approved" \
   "$(fn_json "$R" "str(d['sent']).lower() + '|' + d.get('reason','')")"
 
-# --- 7. click login link: session in fragment, single-use ----------------------
+# --- 6. click login link: session in fragment, single-use ----------------------
 # The link comes straight from GoTrue (the same admin call the functions
 # make) so the click test has the actual URL.
 GEN=$(curl -s -X POST "${AUTH}/admin/generate_link" \
@@ -313,7 +318,7 @@ GEN=$(curl -s -X POST "${AUTH}/admin/generate_link" \
 LINK=$(echo "$GEN" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("action_link",""))')
 check "generate_link returns action_link" "t" \
   "$( [ -n "$LINK" ] && echo t || echo f )"
-echo "== 7. click login link: session in URL fragment; single-use =="
+echo "== 6. click login link: session in URL fragment; single-use =="
 REDIR=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$LINK")
 check "GoTrue /verify redirects to site" "303" "$(echo "$REDIR" | cut -d' ' -f1)"
 FRAG=$(echo "$REDIR" | cut -d' ' -f2- | python3 -c '
@@ -326,6 +331,11 @@ RT=$(echo "$FRAG" | python3 -c 'import sys,urllib.parse as u; print(u.parse_qs(s
 check "fragment session: self-read works" "newbie@local.dev" \
   "$(rest GET "$AT" "users?select=email" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d[0]["email"] if d else "ERR")')"
 check "fragment session: sees gallery" "1" "$(count_json "$(rest GET "$AT" "assets")")"
+# GoTrue confirms an unconfirmed email when a magiclink is redeemed
+# (recoverVerify -> user.Confirm); the mirror trigger copies the timestamp
+# onto the profile row, so the admin's verified indicator fills in here.
+check "click confirmed the unconfirmed email (mirror trigger)" "t" \
+  "$(psql "select email_confirmed_at is not null from public.users where id='$NEWBIE_ID'")"
 # Refresh path (supabase-js auto-refresh).
 R=$(curl -s -X POST "${AUTH}/token?grant_type=refresh_token" -H "apikey: $ANON_KEY" \
   -H "Content-Type: application/json" -d "{\"refresh_token\":\"$RT\"}")
@@ -337,8 +347,8 @@ check_error "second click rejected (single-use)" \
   "$(echo "$REDIR2" | python3 -c 'import sys,urllib.parse as u; print(u.urlsplit(sys.stdin.read().strip()).fragment)')" \
   "error_code=otp_expired"
 
-# --- 8. admin rejects: role revoked, zero content, self-read survives ---------
-echo "== 8. admin rejects: registration-decision function =="
+# --- 7. admin rejects: role revoked, zero content, self-read survives ---------
+echo "== 7. admin rejects: registration-decision function =="
 R=$(fn registration-decision "$ADMIN_JWT" "{\"target_user_id\":\"$NEWBIE_ID\",\"decision\":\"reject\"}")
 check "reject: 200" "200" "$(fn_code "$R")"
 check "reject: returns updated row (rejected)" "rejected" "$(fn_json "$R" "d['user']['status']")"
@@ -357,8 +367,8 @@ check "re-approve: returns updated row (approved)" "approved" "$(fn_json "$R" "d
 check "re-approve (rejected -> approved) is legal" "approved|1" \
   "$(psql "select status || '|' || (select count(*) from public.user_roles ur join public.roles r on r.id=ur.role_id where ur.user_id='$NEWBIE_ID' and r.name='guest') from public.users where id='$NEWBIE_ID'")"
 
-# --- 9. guard negatives --------------------------------------------------------
-echo "== 9. guard negatives: write rules by writer class =="
+# --- 8. guard negatives --------------------------------------------------------
+echo "== 8. guard negatives: write rules by writer class =="
 R=$(rest PATCH "$NEWBIE_JWT" "users?id=eq.$NEWBIE_ID" '{"display_name":"Newbie Renamed"}')
 check "self: display_name update OK" "Newbie Renamed" \
   "$(psql "select display_name from public.users where id='$NEWBIE_ID'")"
@@ -379,8 +389,8 @@ check_error "service_role: approved -> pending is disallowed" "$R" "disallowed s
 OUT=$(psql_out "set role authenticated; select public.sync_user_role();")
 check_error "direct trigger call as authenticated is denied" "$OUT" "permission denied"
 
-# --- 9b. function guard negatives ------------------------------------------------
-echo "== 9b. function guard negatives =="
+# --- 8b. function guard negatives ------------------------------------------------
+echo "== 8b. function guard negatives =="
 R=$(fn registration-decision "$GUEST_JWT" "{\"target_user_id\":\"$NEWBIE_ID\",\"decision\":\"approve\"}")
 check "decision: guest caller 403" "403" "$(fn_code "$R")"
 check "decision: guest caller body" "not_admin" "$(fn_json "$R" "d.get('error')")"
@@ -389,9 +399,6 @@ check "decision: no token 401 (runtime verify_jwt)" "401" "$(fn_code "$R")"
 R=$(fn registration-decision "$ADMIN_JWT" '{"target_user_id":"99999999-9999-9999-9999-999999999999","decision":"approve"}')
 check "decision: unknown target 404" "404" "$(fn_code "$R")"
 check "decision: unknown target body" "not_found" "$(fn_json "$R" "d.get('error')")"
-R=$(fn registration-decision "$ADMIN_JWT" "{\"target_user_id\":\"$PEND_ID\",\"decision\":\"approve\"}")
-check "decision: approving unconfirmed email 409" "409" "$(fn_code "$R")"
-check "decision: unconfirmed body" "email_not_confirmed" "$(fn_json "$R" "d.get('error')")"
 R=$(fn registration-decision "$ADMIN_JWT" "{\"target_user_id\":\"$NEWBIE_ID\",\"decision\":\"approve\"}")
 check "decision: approving already-approved 409" "409" "$(fn_code "$R")"
 check "decision: no-op body" "invalid_transition" "$(fn_json "$R" "d.get('error')")"
@@ -400,8 +407,8 @@ check "decision: unknown decision value 400" "400" "$(fn_code "$R")"
 R=$(fn send-login-link - '{"email":"not-an-email"}')
 check "sign-in: invalid email 400" "400" "$(fn_code "$R")"
 
-# --- 9c. users delete guard (the backstop behind the guest_names revoke) ----
-echo "== 9c. users delete guard: server roles delete, client roles don't =="
+# --- 8c. users delete guard (the backstop behind the guest_names revoke) ----
+echo "== 8c. users delete guard: server roles delete, client roles don't =="
 # Positive: service_role holds the initial schema's delete grant on users
 # (bypassrls) — the guard must not over-block the sanctioned path.
 R=$(rest DELETE "$SVC_KEY" "users?id=eq.$OTP_ID" "" -w $'\n%{http_code}')
@@ -421,8 +428,8 @@ check_error "guard: client delete through a definer window is refused" "$OUT" \
 check "guard: refused delete left the row intact" "1" \
   "$(psql "select count(*) from public.users where id='$NEWBIE_ID'")"
 
-# --- 10. cleanup ---------------------------------------------------------------
-echo "== 10. cleanup: back to seed state =="
+# --- 9. cleanup ---------------------------------------------------------------
+echo "== 9. cleanup: back to seed state =="
 psql "delete from auth.identities where user_id='$NEWBIE_ID'" > /dev/null
 psql "delete from auth.users where id='$NEWBIE_ID'" > /dev/null   # cascades to users
 # Positive: the GoTrue admin delete path (auth.users -> users FK cascade

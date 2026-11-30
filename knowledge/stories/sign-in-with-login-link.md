@@ -14,9 +14,11 @@ recovered without contacting anyone.
 
 ## Flow — first login (step 2 of 2)
 
-1. Prerequisite: the guest already confirmed their email at registration
-   (step 1 — see [Register as a guest](/register-as-guest.md)) and an
-   admin approved them.
+1. Prerequisite: an admin approved the guest. The guest usually
+   confirmed their email at registration (step 1 — see [Register as a
+   guest](/register-as-guest.md)) already; if they were approved before
+   confirming, the login link below doubles as the confirmation
+   ([Review registrations](/review-registrations.md), business rules).
 2. The approval email arrives with the login link — a native
    **GoTrue magiclink** (see [Client
    authentication](../api/client-auth.md)).
