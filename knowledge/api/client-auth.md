@@ -1,7 +1,7 @@
 ---
 type: auth-flow
 title: Client authentication (passwordless, login links)
-description: No passwords. Registration is email + display name; initial login is two steps — confirm the email, then click the login link in an email after approval. The link is a native GoTrue magiclink exchanged client-side for a Supabase session with stock supabase-js.
+description: No passwords. Registration is email + display name; initial login is two steps — confirm the email, then click the login link in an email after approval (either order works — for a guest approved before confirming, the login link doubles as the confirmation). The link is a native GoTrue magiclink exchanged client-side for a Supabase session with stock supabase-js.
 generated: { by: pi/Qwen3.8-27B-TEE, at: 2026-10-24T17:02:53Z }
 verified:
   - { by: pi/Qwen3.8-27B-TEE, at: 2026-10-18T18:44:57Z }
@@ -13,7 +13,10 @@ verified:
 
 **Passwordless, two gates.** Users have no passwords. Getting access
 requires (1) confirming the registration email and (2) admin approval,
-after which the guest clicks a login link in an email. The whole
+after which the guest clicks a login link in an email. The gates are
+independent — an admin may approve before confirmation, in which case the
+login link itself is the confirmation (GoTrue confirms an unconfirmed
+user on magiclink redeem). The whole
 user-facing auth surface is: register (email + display name), click a
 confirmation link, click a login link, or enter an email to request a
 fresh link.
@@ -112,8 +115,9 @@ createClient(url, anonKey, {
    browser (same mechanism as the login link,
    [Flow 2](#flow-2--log-in-via-the-login-link)).
 2. The mirror trigger copies `email_confirmed_at` onto the `users` row,
-   so the admin's registrations table shows a verified indicator and the
-   `registration-decision` function will allow approving this user.
+   so the admin's registrations table shows a verified indicator.
+   (Approval does not require the stamp — an admin may approve first,
+   in which case the login link confirms the email when it's clicked.)
 3. Layout: session + `status = 'pending'` → the **"awaiting approval"**
    screen (no site content yet) with a "check status" re-fetch.
 
@@ -139,6 +143,10 @@ createClient(url, anonKey, {
    There is **no `code=` in the query to exchange** — the session tokens
    *are* the redirect payload. `detectSessionInUrl` reads the fragment
    and installs the session (stock supabase-js, no custom client code).
+   If the guest's email was not yet confirmed (approved before
+   confirming), this click is also the confirmation: GoTrue's magiclink
+   redeem confirms the user and the mirror trigger fills
+   `users.email_confirmed_at`.
    The page strips the fragment (`history.replaceState`) so it never
    lingers in history/bookmarks. Verified locally (GoTrue v2.197.0):
    the fragment session works against PostgREST, the refresh token

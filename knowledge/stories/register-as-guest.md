@@ -69,11 +69,13 @@ site.
   (a known email is linked to the existing account), and `users.email`
   is unique.
 - **Two gates before access:** (1) email verification — automated, via
-  Supabase's confirmation email, proving the guest controls the address;
-  (2) admin approval — the human vouching (see [users](../db/users.md)).
-  Both must pass; the `registration-decision` function hard-refuses to
-  approve an unverified email, and no login link is ever sent before
-  approval.
+  Supabase's confirmation email or the login link itself (GoTrue confirms
+  an unconfirmed email when a magiclink is redeemed), proving the guest
+  controls the address; (2) admin approval — the human vouching (see
+  [users](../db/users.md)). Both must pass, in **either order** — an admin
+  may approve an unconfirmed email, in which case the approval email's
+  login link doubles as the confirmation; no login link is ever sent
+  before approval.
 - **Registration data is minimal:** email + display name, no password —
   passwordless by design, not a v1 limitation.
 - **A rejected user cannot re-register** (their auth account exists);

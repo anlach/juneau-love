@@ -1,7 +1,7 @@
 ---
 type: edge-function
 title: registration-decision (approve / reject + invite email)
-description: Admin-only edge function that approves or rejects a registration; approving requires a verified email and emails the guest a fresh login link (a GoTrue magiclink), rejecting ends link eligibility.
+description: Admin-only edge function that approves or rejects a registration; approving works whether or not the email is confirmed (the invite link doubles as confirmation) and emails the guest a fresh login link (a GoTrue magiclink), rejecting ends link eligibility.
 generated: { by: pi/Qwen3.8-27B-TEE, at: 2026-10-18T20:33:20Z }
 verified: { by: pi/Qwen3.8-27B-TEE, at: 2026-10-18T20:33:20Z }
 ---
@@ -36,11 +36,12 @@ Single DB transaction, then email:
    ([users](../db/users.md), Status transitions). 409 if illegal (e.g.
    approving an already-approved row, or anything back to `pending`);
    re-deciding between `approved` and `rejected` is **legal**.
-4. **Verify-then-approve gate (approve only):** require
-   `users.email_confirmed_at IS NOT NULL` — an admin may only approve a
-   verified email (gate 1 must pass before gate 2). 409
-   `{ error: "email_not_confirmed" }` otherwise. Reject is always allowed —
-   the admin can clean up unverified rows.
+4. **No email-verification gate:** approving works whether or not the
+   email is confirmed. For an unconfirmed guest the invite link doubles
+   as confirmation — GoTrue confirms the email when the magiclink is
+   redeemed, and the mirror trigger then fills
+   `users.email_confirmed_at`. Reject is always allowed — the admin can
+   clean up unverified rows.
 5. `UPDATE users SET status = ...` — the sync trigger grants/revokes the
    `guest` role atomically in the same transaction.
 6. **Approve:** call GoTrue admin `generate_link` for the target user
@@ -65,7 +66,6 @@ Single DB transaction, then email:
 | 403 | `{ error: "not_admin" }` | caller lacks the admin role |
 | 404 | `{ error: "not_found" }` | unknown `target_user_id` |
 | 409 | `{ error: "invalid_transition" }` | illegal status change |
-| 409 | `{ error: "email_not_confirmed" }` | approving an email that was never confirmed |
 
 Email failure **after** the DB commit still returns 200 with
 `email_sent: false` (the decision stands; the guest — or a future
@@ -74,8 +74,8 @@ registrations list after every call.
 
 ## Enforcement layers
 
-- **Function:** caller is admin; transition is legal; verify-then-approve
-  gate; link/email side effects happen exactly once per decision.
+- **Function:** caller is admin; transition is legal; link/email side
+  effects happen exactly once per decision.
 - **DB:** the guard trigger re-enforces the transition matrix for
   `status` writers (service role allowed), and the sync trigger keeps
   roles consistent — so the DB is correct even if the function logic

@@ -4,9 +4,11 @@
 //   Authorization: Bearer <admin access token>
 //   { "target_user_id": "<uuid>", "decision": "approve" | "reject" }
 //
-// Applies an admin's approve/reject to a registration. Approving requires
-// a verified email and also generates a GoTrue magiclink, which is emailed
-// to the guest. Rejecting ends link eligibility (nothing to delete).
+// Applies an admin's approve/reject to a registration. Approving works
+// whether or not the guest's email is confirmed yet — the GoTrue magiclink
+// generated and emailed to the guest doubles as the confirmation (GoTrue
+// confirms an unconfirmed email when a magiclink is redeemed). Rejecting
+// ends link eligibility (nothing to delete).
 //
 // Design: knowledge/api/registration-decision.md
 
@@ -62,7 +64,7 @@ Deno.serve(withCors(async (req) => {
   // 3. Load the target row.
   const { status: loadStatus, data } = await rest(
     "GET",
-    `users?select=id,email,display_name,status,created_at,email_confirmed_at&id=eq.${target_user_id}`,
+    `users?select=id,email,display_name,status,created_at&id=eq.${target_user_id}`,
   );
   if (loadStatus === 400 || loadStatus === 404) return json({ error: "not_found" }, 404);
   if (loadStatus !== 200) return json({ error: "internal" }, 500);
@@ -72,23 +74,21 @@ Deno.serve(withCors(async (req) => {
     display_name: string;
     status: string;
     created_at: string;
-    email_confirmed_at: string | null;
   }>)[0];
   if (!target) return json({ error: "not_found" }, 404);
 
   // 4. Transition matrix (re-enforced by the guard trigger): never back to
   //    `pending`, never a no-op; pending/approved/rejected otherwise follow
   //    the matrix in knowledge/db/users.md.
+  //
+  //    No email-verification gate: approving an unconfirmed email is
+  //    allowed — the invite magiclink confirms the address when the guest
+  //    clicks it (GoTrue confirms unconfirmed users on magiclink redeem).
   if (toStatus === "pending" || target.status === toStatus) {
     return json({ error: "invalid_transition" }, 409);
   }
 
-  // 5. Verify-then-approve gate: an admin may only approve a verified email.
-  if (toStatus === "approved" && target.email_confirmed_at === null) {
-    return json({ error: "email_not_confirmed" }, 409);
-  }
-
-  // 6. Apply the decision — the sync trigger grants/revokes the guest role
+  // 5. Apply the decision — the sync trigger grants/revokes the guest role
   //    atomically in the same transaction.
   const { status: patchStatus } = await rest(
     "PATCH",
@@ -100,7 +100,7 @@ Deno.serve(withCors(async (req) => {
     return json({ error: "internal" }, 500);
   }
 
-  // 7. Approve side effect: generate the magiclink and email it. A failure
+  // 6. Approve side effect: generate the magiclink and email it. A failure
   //    here does not undo the decision (the guest — or a future resend —
   //    can trigger send-login-link).
   let email_sent = false;
@@ -115,7 +115,7 @@ Deno.serve(withCors(async (req) => {
     }
   }
 
-  // 8. The updated row (status as decided; nothing else changed).
+  // 7. The updated row (status as decided; nothing else changed).
   return json({
     user: {
       id: target.id,

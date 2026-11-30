@@ -21,7 +21,10 @@ Before a guest gets access there are **two gates**: email verification
 (Supabase Auth's confirmation email — automated; proves the guest controls
 the address) and admin approval (`status` — the human vouching). The
 verification state is mirrored here as `email_confirmed_at`; approval is
-`status`. Approval is blocked until the email is verified.
+`status`. The gates are independent: an admin may approve an unconfirmed
+email, and the login link then doubles as the confirmation (GoTrue
+confirms the email when the magiclink is redeemed; the mirror fills in
+when the guest clicks).
 
 # Schema
 
@@ -30,7 +33,7 @@ verification state is mirrored here as `email_confirmed_at`; approval is
 | `id` | `uuid` PK | `references auth.users(id) on delete cascade`. For a signed-in user this equals `auth.uid()`. |
 | `email` | `text` NOT NULL UNIQUE | Denormalized from `auth.users.email`. Stored here because clients cannot read `auth.users`; the admin's registrations table renders emails from this column. |
 | `display_name` | `text` NOT NULL | Name shown to the admin and on the site. Set at registration, editable by the user themselves only. |
-| `email_confirmed_at` | `timestamptz` | Mirrored from `auth.users.email_confirmed_at` by a trigger when the guest clicks the confirmation link. NULL = not verified yet. Drives the "verified" indicator on the registrations page; `registration-decision` refuses to approve while NULL. |
+| `email_confirmed_at` | `timestamptz` | Mirrored from `auth.users.email_confirmed_at` by a trigger when the guest confirms (confirmation link, or a login link — which doubles as confirmation for a guest approved before confirming). NULL = not verified yet. Drives the "verified" indicator on the registrations page. |
 | `last_login_link_sent_at` | `timestamptz` | When [send-login-link](../api/send-login-link.md) last emailed a login link; drives the 10-minute resend cooldown. Written only by the edge function (service role). |
 | `admin_notified_at` | `timestamptz` | When [notify-registration](../api/notify-registration.md) last alerted the admins about this pending registration; the idempotency stamp that makes each registration notify at most once. Written only by that function (service role). |
 | `party_size` | `int` | How many people in the guest's party will attend the wedding, from the guest's [RSVP](../stories/rsvp-party-size.md). **NULL = hasn't rsvp'd yet** (no column default); `0` is a real value ("not coming"). CHECK `party_size is null or party_size between 0 and 8`. Written by the guest themselves (self-PATCH) or the owner console. |
@@ -125,7 +128,9 @@ $$;
 - **Email-confirmation mirror — auth trigger, `SECURITY DEFINER`.** A
   trigger on `auth.users` (AFTER UPDATE OF `email_confirmed_at`) copies
   the confirmation timestamp onto this row so the admin can see who is
-  verified and the decision function can enforce verify-then-approve.
+  verified. It also fires when a guest approved before confirming clicks
+  their login link — that click is the confirmation (GoTrue confirms an
+  unconfirmed user on magiclink redeem).
   Gap: if an auth user is created *already confirmed* (e.g. the
   dashboard's auto-confirm box), no UPDATE fires and the mirror stays
   NULL — set `users.email_confirmed_at` manually in the owner console in

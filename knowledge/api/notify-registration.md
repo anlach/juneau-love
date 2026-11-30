@@ -78,8 +78,8 @@ Content-Type: application/json
   re-approval or any other state change.
 - **The function never applies a decision.** Approve/reject remain the
   admin-gated [registration-decision](/registration-decision.md) call
-  (permissions, transition matrix, verify-then-approve gate, and the
-  guest's login-link email all unchanged).
+  (permissions, transition matrix, and the guest's login-link email all
+  unchanged).
 - **Public without a JWT by design** (like
   [send-login-link](/send-login-link.md)): the caller is anonymous at
   signup time, and an anonymous caller can only trigger the one deduped

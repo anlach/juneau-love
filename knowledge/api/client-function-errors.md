@@ -47,7 +47,7 @@ page were dead code until e2e caught it).
 |---|---|
 | [`/login`](../../src/routes/login/+page.svelte) | `429` → "sent one recently"; `400` → invalid email |
 | [`/gallery`](../../src/routes/gallery/+page.svelte) upload | `unavailable` (S3 not configured) |
-| [`/registrations`](../../src/routes/registrations/+page.svelte) decide | `email_not_confirmed`, `invalid_transition` |
+| [`/registrations`](../../src/routes/registrations/+page.svelte) decide | `invalid_transition` |
 
 The codes themselves are specified per function:
 [send-login-link](/send-login-link.md),
