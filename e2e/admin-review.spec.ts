@@ -25,7 +25,7 @@ test.afterEach(async () => {
 async function makeConfirmedPendingUser(name: string): Promise<string> {
 	const email = await createUnconfirmedUser(name);
 	created.push(email);
-	await confirmEmail(email); // gate 1 done → approvable
+	await confirmEmail(email); // email confirmed first (one of the two orders of the gates)
 	const row = await getUserRow(email);
 	expect(row?.status).toBe('pending');
 	expect(row?.email_confirmed_at).not.toBeNull();
@@ -60,17 +60,52 @@ test.describe('admin registration review', () => {
 		expect(await getRoleNames(after.id)).toContain('guest');
 	});
 
-	test('approve is disabled until the email is confirmed', async ({ page }) => {
-		// Unconfirmed pending user: the verify-then-approve rule surfaces as a
-		// disabled Approve button (Reject stays available).
-		const email = await createUnconfirmedUser('Unverified Una');
+	/**
+	 * The two gates (email confirmed + admin vouches) have no fixed order:
+	 * approving an unconfirmed registration is allowed — Approve is enabled
+	 * on the unconfirmed row, the approval itself does NOT confirm the
+	 * email, and the guest's login link doubles as the confirmation: GoTrue
+	 * confirms the unconfirmed email when the magiclink is redeemed, and the
+	 * mirror trigger fills users.email_confirmed_at (same journey as
+	 * supabase/tests/flows.sh's main path).
+	 */
+	test('admin approves an unconfirmed registration; the login link confirms the email', async ({
+		page
+	}) => {
+		const email = await createUnconfirmedUser('Early Eva');
 		created.push(email);
+		expect((await getUserRow(email))?.email_confirmed_at).toBeNull();
 		await signInAsAdmin(page);
 
+		// Unconfirmed pending row: both actions available (no disabled Approve).
 		const row = page.locator('tr', { hasText: email });
 		await expect(row).toBeVisible();
-		await expect(row.getByRole('button', { name: 'Approve' })).toBeDisabled();
+		await expect(row.getByRole('button', { name: 'Approve' })).toBeEnabled();
 		await expect(row.getByRole('button', { name: 'Reject' })).toBeEnabled();
+
+		await row.getByRole('button', { name: 'Approve' }).click();
+		await expect(page.getByRole('status')).toContainText(/approved/i);
+		await expect(row.locator('.badge')).toHaveText('approved');
+
+		// Approved + guest role granted, but approving did not confirm the email.
+		const after = await waitFor(async () => {
+			const r = await getUserRow(email);
+			return r && r.status === 'approved' ? r : null;
+		});
+		expect(await getRoleNames(after.id)).toContain('guest');
+		expect(after.email_confirmed_at).toBeNull();
+
+		// The guest clicks their login link: GoTrue confirms the email on
+		// redeem, the mirror trigger mirrors it onto the profile row, and the
+		// approved guest lands on the invitation.
+		await openAuthLink(page, email, 'magiclink');
+		await expect(page).toHaveURL('/');
+		await expect(page.getByRole('heading', { name: /welcome, early eva/i })).toBeVisible();
+		const confirmed = await waitFor(async () => {
+			const r = await getUserRow(email);
+			return r && r.email_confirmed_at ? r : null;
+		});
+		expect(confirmed.email_confirmed_at).not.toBeNull();
 	});
 
 	test('admin rejects a confirmed pending registration', async ({ page }) => {
