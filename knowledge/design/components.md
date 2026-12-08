@@ -23,7 +23,8 @@ customization](/theme-customization.md).
     button styling in the nav)
   - signed in → "Theme" (any signed-in user; the page itself is ungated,
     see [Theme customization](/theme-customization.md)), and additionally
-    for ready sessions: "Photos" (approved only), "Things to Do"
+    for ready sessions: "RSVP" (approved only), "Photos" (approved
+    only), "Whale Watch" (approved only), "Things to Do"
     (approved only), "Registrations" (`registrations:read` only), the
     display name (`.who`, italic muted),
     an **account menu**: `.menu-btn` (a stack of three lines, `aria-label`

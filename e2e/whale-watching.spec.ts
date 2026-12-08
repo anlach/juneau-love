@@ -42,8 +42,9 @@ test.describe('whale watching', () => {
 		await expect(page.getByText(/6:00 pm — back at statter harbor/i)).toBeVisible();
 		await expect(page.getByText(/up to 120/i)).toBeVisible();
 
-		// The RSVP button leads to the shared RSVP page.
-		const rsvp = page.getByRole('link', { name: /rsvp/i });
+		// The RSVP button leads to the shared RSVP page (scoped to main —
+		// the nav carries an RSVP link too).
+		const rsvp = page.getByRole('main').getByRole('link', { name: /rsvp/i });
 		await expect(rsvp).toHaveAttribute('href', '/rsvp');
 	});
 

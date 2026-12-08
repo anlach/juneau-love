@@ -1,7 +1,7 @@
 ---
 type: user-story
 title: RSVP for the wedding and the whale watch
-description: An approved guest tells the hosts how many people in their party will attend the wedding AND the whale watch (the day before) via a two-field RSVP page — the landing card's primary action. Each count is null until first saved (0–8, where 0 means "not coming"); the guest may register a different number per event, and each count feeds its own admin headcount total, where an unset (null) count counts for zero.
+description: An approved guest tells the hosts how many people in their party will attend the wedding AND the whale watch (the day before) via a two-field RSVP page — reachable from the landing card and the top nav. The first RSVP may already have been given at registration (before any email confirmation). Each count is null until first saved (0–8, where 0 means "not coming"); the guest may register a different number per event, and each count feeds its own admin headcount total, where an unset (null) count counts for zero.
 generated: { by: pi/Qwen3.8-27B-TEE, at: 2026-11-15T22:40:00Z }
 ---
 
@@ -15,10 +15,12 @@ on the boat.
 
 ## Flow
 
-1. An approved guest's landing card offers **RSVP** as its primary action
-   — it replaced the old "See the photos" card link (Photos stays in the
-   nav; the [Whale watch](/whale-watch.md) page is reachable from the nav
-   and from the RSVP page's own copy). The link goes to `/rsvp`.
+1. The RSVP page is offered in the **top nav** (approved guests only,
+   alongside Photos / Whale Watch / Things to Do) and as the landing
+   card's primary action — it replaced the old "See the photos" card
+   link (Photos stays in the nav; the [Whale watch](/whale-watch.md)
+   page is reachable from the nav and from the RSVP page's own copy).
+   The links go to `/rsvp`.
 2. The page is approval-gated like all guest content: `pending` and
    `rejected` guests see their usual state screens, anonymous visitors a
    sign-in prompt; only `approved` guests see the form (see [Access by
@@ -27,18 +29,20 @@ on the boat.
    before, linking "whale watch" to the [Whale watch](/whale-watch.md)
    page. The form is two number fields — "Wedding (Sat, June 19) — how
    many of you are coming?" and "Whale watch (Fri, June 18) — how many of
-   you are coming?" — each pre-filled from the guest's saved count (empty
-   while still null), plus a note that guests may register separately but
-   mustn't double-count themselves. Saving self-PATCHes `party_size` and
-   `whale_watch_party_size` on the guest's own `users` row in one write
-   and shows a thank-you note.
+   you are coming?" — each pre-filled from the guest's saved count
+   (empty while still null — including a guest who skipped the optional
+   counts at [registration](/register-as-guest.md)), plus a note that
+   guests may register separately but mustn't double-count themselves.
+   Saving self-PATCHes `party_size` and `whale_watch_party_size` on the
+   guest's own `users` row in one write and shows a thank-you note.
 4. Saving again updates the numbers (both fields pre-fill on every load);
    the row keeps the latest values.
 
 ## Acceptance criteria
 
-- [ ] The landing card's primary action links to the RSVP page; the
-      gallery link is nav-only.
+- [ ] The landing card's primary action and the top nav both link to the
+      RSVP page (nav link is approved-only); the gallery link is
+      nav-only.
 - [ ] Only approved guests see the form — `pending`/`rejected` see their
       state screens, anonymous a sign-in prompt. (Gating is UX; RLS, the
       guard, and the CHECKs enforce the write for real.)
@@ -56,6 +60,11 @@ on the boat.
 
 ## Business rules
 
+- **The RSVP may start at registration.** The register form collects the
+   same two optional counts before the guest has ever confirmed their
+   email (see [Register as a guest](/register-as-guest.md)); they land on
+   the row via the row-creation trigger and pre-fill this page. Blank at
+   registration simply means the fields start empty here.
 - **Null means "hasn't rsvp'd", not zero — per column.** Both columns are
   NULL by default and the page's fields are empty; the first save sets
   both. 0 is a real, meaningful value ("none of my party is coming"), so
@@ -84,6 +93,7 @@ on the boat.
   `whale_watch_party_size` columns, the guard's self-writable rule, the
   CHECKs)
 - [RSVP party size](../api/rsvp-party-size.md) (the self-PATCH)
+- [Register as a guest](/register-as-guest.md) (the initial RSVP the page pre-fills)
 - [Current user state](../api/current-user-state.md) (the profile read that
   pre-fills the fields)
 - [Access by approval status](/access-by-approval-status.md) (the gating)
