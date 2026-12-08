@@ -131,7 +131,7 @@
 				/>
 			</label>
 			<label class="field">
-				Whale watch (Fri, June 18) — how many of you are coming?
+				Whale watch (Fri, June 18, meet 2:45 PM) — how many of you are coming?
 				<input
 					bind:value={whale}
 					bind:this={whaleInput}

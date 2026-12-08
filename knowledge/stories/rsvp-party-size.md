@@ -28,8 +28,10 @@ on the boat.
 3. The page's intro line invites guests to the whale watch the day
    before, linking "whale watch" to the [Whale watch](/whale-watch.md)
    page. The form is two number fields — "Wedding (Sat, June 19) — how
-   many of you are coming?" and "Whale watch (Fri, June 18) — how many of
-   you are coming?" — each pre-filled from the guest's saved count
+   many of you are coming?" and "Whale watch (Fri, June 18, meet 2:45 PM)
+   — how many of you are coming?" (the meet time is on the label; the
+   full plan lives on the [Whale watch](/whale-watch.md) page) — each
+   pre-filled from the guest's saved count
    (empty while still null — including a guest who skipped the optional
    counts at [registration](/register-as-guest.md)), plus a note that
    guests may register separately but mustn't double-count themselves.

@@ -86,9 +86,11 @@ test.describe('rsvp', () => {
 		await expect(page).toHaveURL('/rsvp');
 		await expect(page.getByRole('heading', { name: /rsvp/i })).toBeVisible();
 
-		// No RSVP yet: both fields start empty.
+		// No RSVP yet: both fields start empty. The whale-watch field
+		// carries the meet time (2:45 PM, knowledge/stories/whale-watch.md).
 		const wedding = page.getByLabel(/wedding/i);
 		const whale = page.getByLabel(/whale watch/i);
+		await expect(page.getByText(/meet 2:45 pm/i)).toBeVisible();
 		await expect(wedding).toHaveValue('');
 		await expect(whale).toHaveValue('');
 
