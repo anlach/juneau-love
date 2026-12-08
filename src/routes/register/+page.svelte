@@ -167,11 +167,10 @@
 	<div class="card center">
 		<h2 class="display" style="font-size: 2rem">Check your email</h2>
 		<p>
-			We’ve sent a confirmation link to <strong>{registeredEmail}</strong>. That’s step 1 of
-			2: click it to confirm your address, and then a human will give your registration a
-			final once-over.
+			We’ve sent a confirmation link to <strong>{registeredEmail}</strong>. Please click it
+			to verify your address — you’ll receive a link to access the site once your
+			registration is approved.
 		</p>
-		<p class="sub">Links in emails are how you get in.</p>
 		<div class="spread">
 			<a class="btn secondary" href="/">Back home</a>
 		</div>
