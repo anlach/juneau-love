@@ -220,11 +220,12 @@ test.describe('admin registration review', () => {
 			)
 		).toBeVisible();
 
-		// She RSVPs through the guest page (the landing card link): four to
-		// the wedding, two to the whale watch.
+		// She RSVPs through the guest page (the landing card link, scoped
+		// to the card — the nav carries an RSVP link too):
+		// four to the wedding, two to the whale watch.
 		await openAuthLink(page, email, 'magiclink');
 		await expect(page).toHaveURL('/');
-		await page.getByRole('link', { name: /rsvp/i }).click();
+		await page.locator('.card').getByRole('link', { name: /rsvp/i }).click();
 		await expect(page).toHaveURL('/rsvp');
 		await page.getByLabel(/wedding/i).fill('4');
 		await page.getByLabel(/whale watch/i).fill('2');

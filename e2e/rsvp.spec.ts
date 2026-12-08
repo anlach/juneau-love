@@ -18,8 +18,9 @@ import {
  * attend the wedding AND the whale watch (the day before) — two counts,
  * one save.
  *
- * The landing card's primary action is the RSVP page — it replaces the old
- * "See the photos" card link (Photos stays in the nav). /rsvp is an
+ * The RSVP page is reachable from the landing card's primary action and
+ * from the top nav (approved guests only) — it replaces the old "See the
+ * photos" card link (Photos stays in the nav). /rsvp is an
  * approval-gated self-update of `users.party_size` and
  * `users.whale_watch_party_size`, the two columns the guard trigger lets
  * a user write besides display_name (knowledge/db/users.md): the DB
@@ -66,20 +67,30 @@ test.describe('rsvp', () => {
 		await expect(
 			page.getByRole('navigation').getByRole('link', { name: 'Whale Watch' })
 		).toBeVisible();
+
+		// …and the RSVP page has its own top-nav link, next to the others.
+		const navRsvp = page.getByRole('navigation').getByRole('link', { name: 'RSVP' });
+		await expect(navRsvp).toBeVisible();
+		await expect(navRsvp).toHaveAttribute('href', '/rsvp');
+		await navRsvp.click();
+		await expect(page).toHaveURL('/rsvp');
 	});
 
 	test('an approved guest sets a count for each event', async ({ page }) => {
 		const email = await makeApprovedUser('Rsvp Rex');
 		await signIn(page, email);
 
-		// The landing card links straight to the form.
-		await page.getByRole('link', { name: /rsvp/i }).click();
+		// The landing card links straight to the form (scoped to the card —
+		// the nav carries an RSVP link too).
+		await page.locator('.card').getByRole('link', { name: /rsvp/i }).click();
 		await expect(page).toHaveURL('/rsvp');
 		await expect(page.getByRole('heading', { name: /rsvp/i })).toBeVisible();
 
-		// No RSVP yet: both fields start empty.
+		// No RSVP yet: both fields start empty. The whale-watch field
+		// carries the meet time (2:45 PM, knowledge/stories/whale-watch.md).
 		const wedding = page.getByLabel(/wedding/i);
 		const whale = page.getByLabel(/whale watch/i);
+		await expect(page.getByText(/meet 2:45 pm/i)).toBeVisible();
 		await expect(wedding).toHaveValue('');
 		await expect(whale).toHaveValue('');
 

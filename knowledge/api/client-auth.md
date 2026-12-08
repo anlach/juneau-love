@@ -60,8 +60,11 @@ createClient(url, anonKey, {
 
 - Registration goes through GoTrue's **magic-link endpoint**
   (`POST /auth/v1/otp`):
-  `supabase.auth.signInWithOtp({ email, options: { data: { display_name },
-  emailRedirectTo: 'https://juneau.love/auth/confirm' } })`. The `/signup`
+  `supabase.auth.signInWithOtp({ email, options: { data: { display_name,
+  party_size?, whale_watch_party_size? },
+  emailRedirectTo: 'https://juneau.love/auth/confirm' } })`. The optional
+  RSVP counts ride in the signup metadata and the row-creation trigger
+  copies them onto the row ([Register as a guest](../stories/register-as-guest.md)). The `/signup`
   endpoint refuses an email-only body ("Signup requires a valid password")
   — on the hosted project too, same GoTrue code — while the magic-link
   endpoint signs an unknown email up with a server-generated credential

@@ -117,6 +117,7 @@
 			<a href="/register">Register</a>
 		{:else if auth.kind === 'ready'}
 			{#if status === 'approved'}
+				<a href="/rsvp">RSVP</a>
 				<a href="/gallery">Photos</a>
 				<a href="/whale-watching">Whale Watch</a>
 				<a href="/things-to-do">Things to Do</a>

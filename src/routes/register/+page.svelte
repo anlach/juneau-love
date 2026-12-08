@@ -3,8 +3,17 @@
 	import { supabase } from '#lib/supabase';
 	import { auth } from '#lib/session.svelte.ts';
 
+	// A party is at most eight people per event; the DB CHECKs are the
+	// backstop for hand-crafted writes (knowledge/db/users.md).
+	const PARTY_MAX = 8;
+
 	let name = $state('');
 	let email = $state('');
+	// The optional initial RSVP counts. Like the RSVP page, the inputs'
+	// raw DOM value is what we validate — an emptied field is "not sure
+	// yet" (blank), not 0.
+	let weddingInput = $state<HTMLInputElement | null>(null);
+	let whaleInput = $state<HTMLInputElement | null>(null);
 	let busy = $state(false);
 	let formError = $state<string | null>(null);
 	let registered = $state(false);
@@ -16,6 +25,18 @@
 	const profile = $derived(auth.profile);
 
 	const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+	// Optional RSVP at registration (knowledge/stories/
+	// rsvp-party-size.md): blank is fine — the guest can RSVP later from
+	// the RSVP page — but a provided value must be a whole number of
+	// people, 0 to PARTY_MAX.
+	function readOptionalCount(el: HTMLInputElement | null): { value: number | null; invalid: boolean } {
+		const raw = (el?.value ?? '').trim();
+		if (raw === '') return { value: null, invalid: false };
+		const n = Number(raw);
+		if (!Number.isInteger(n) || n < 0 || n > PARTY_MAX) return { value: null, invalid: true };
+		return { value: n, invalid: false };
+	}
 
 	// The real signup call can fail with a 500 when GoTrue's confirmation
 	// email is temp-rejected at the *recipient's* gateway (observed:
@@ -39,6 +60,12 @@
 		}
 		if (!EMAIL_RE.test(trimmedEmail)) {
 			formError = 'That email doesn’t look quite right.';
+			return;
+		}
+		const wedding = readOptionalCount(weddingInput);
+		const whale = readOptionalCount(whaleInput);
+		if (wedding.invalid || whale.invalid) {
+			formError = `RSVP counts must be whole numbers — 0 to ${PARTY_MAX} — or left blank.`;
 			return;
 		}
 		busy = true;
@@ -77,7 +104,15 @@
 			const { error } = await supabase.auth.signInWithOtp({
 				email: trimmedEmail,
 				options: {
-					data: { display_name: trimmedName },
+					// The display name plus any initial RSVP counts —
+					// handle_new_user copies them onto the users row
+					// (they stay uncounted until the registration is
+					// approved, knowledge/db/users.md).
+					data: {
+						display_name: trimmedName,
+						...(wedding.value !== null && { party_size: wedding.value }),
+						...(whale.value !== null && { whale_watch_party_size: whale.value })
+					},
 					// origin-derived: juneau.love in prod, http://localhost:3000 in dev
 					emailRedirectTo: window.location.origin + '/auth/confirm'
 				}
@@ -175,6 +210,35 @@
 					placeholder="you@example.com"
 				/>
 			</label>
+			<label class="field">
+				Wedding (Sat, June 19) — how many of you are coming? (optional)
+				<input
+					bind:this={weddingInput}
+					type="number"
+					inputmode="numeric"
+					min="0"
+					max={PARTY_MAX}
+					step="1"
+					placeholder="e.g. 2"
+				/>
+			</label>
+			<label class="field">
+				Whale watch (Fri, June 18, meet 2:45 PM) — how many of you are coming? (optional)
+				<input
+					bind:this={whaleInput}
+					type="number"
+					inputmode="numeric"
+					min="0"
+					max={PARTY_MAX}
+					step="1"
+					placeholder="e.g. 2"
+				/>
+			</label>
+			<p class="sub">
+				Not sure yet? Leave these blank — you can change your RSVP any time
+				after you’re in. Your numbers won’t count toward the headcount
+				until your registration is approved.
+			</p>
 			{#if formError}
 				<p class="msg err" role="alert">{formError}</p>
 			{/if}

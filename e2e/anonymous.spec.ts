@@ -15,6 +15,7 @@ test.describe('anonymous visitor', () => {
 		// No guest-only entry points leak to anonymous.
 		await expect(page.getByRole('link', { name: 'Photos' })).toHaveCount(0);
 		await expect(page.getByRole('link', { name: 'Things to Do' })).toHaveCount(0);
+		await expect(page.getByRole('link', { name: 'RSVP' })).toHaveCount(0);
 	});
 
 	test('gallery is gated behind sign-in', async ({ page }) => {

@@ -116,7 +116,10 @@ $$;
 - **Row creation — auth trigger, not a client call.** A trigger on
   `auth.users` (AFTER INSERT) creates the row, copying `email` and
   `display_name` from `raw_user_meta_data` and setting
-  `status = 'pending'`. The function raises if `display_name` is missing,
+  `status = 'pending'` — plus the **optional initial RSVP counts**
+  `party_size` and `whale_watch_party_size`, validated there as whole
+  numbers 0–8 (a bad value raises and rolls back the whole signup, like
+  a missing display_name). The function raises if `display_name` is missing,
   which rolls back the whole auth signup (no orphaned auth user without a
   profile row). The self-insert policy below exists precisely to serve
   this trigger.
@@ -234,11 +237,16 @@ functions, `postgres` for the owner console — and `auth.uid()`):
   (HTTP 400).
 - Anything else → raise.
 - Always: `updated_at` forced to `now()`.
-- On INSERT → `status` forced to `'pending'`, `email_confirmed_at` forced
-  to `null`, and the RSVP counts `party_size` and `whale_watch_party_size`
-  forced to `null`, so a hand-crafted
-  self-insert can never skip review, claim verification, or claim an RSVP
-  count.
+- On INSERT → `status` forced to `'pending'` and `email_confirmed_at` forced
+  to `null` for every writer. The RSVP counts: for a **hand-crafted
+  insert** (`current_user` ≠ `postgres`, i.e. an authenticated user)
+  `party_size` and `whale_watch_party_size` are forced to `null`, so a
+  hand-crafted self-insert can never skip review, claim verification, or
+  claim an RSVP count; for **`postgres`** — the `SECURITY DEFINER`
+  row-creation trigger (and the owner console) — they pass through,
+  which is how a registration can carry an initial RSVP
+  ([Register as a guest](../stories/register-as-guest.md)). The CHECK
+  constraints remain the range backstop for both paths.
 
 **Deletes — server-side roles only.** There is no DELETE policy, no
 `delete` grant for `authenticated`, and a `BEFORE DELETE` guard
