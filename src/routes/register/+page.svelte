@@ -179,8 +179,8 @@
 	<div class="card">
 		<h2 class="display" style="font-size: 2rem">Register</h2>
 		<p class="sub">
-			Just your name and email. After you confirm your address, a human gives your
-			registration a final check.
+			Register with just your name and email. After your registration is approved,
+			you will have access to the site. Children are welcome at both events!
 		</p>
 		<!-- novalidate: the app shows its own name/email errors; without this
 		     the browser's type=email constraint validation swallows the submit. -->
